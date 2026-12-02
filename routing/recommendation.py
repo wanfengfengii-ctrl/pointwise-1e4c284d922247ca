@@ -16,11 +16,11 @@ class Recommendation:
     basis: dict | None
 
 
-def recommend(shifts, questions, routing, read_receipts, shift_id, question_id):
+def recommend(shifts, questions, routing, read_receipts, shift_id, question_id, finished=()):
     original = get_original_question(questions, shift_id, question_id)
     candidates = covered_desks(shifts.get_roster(shift_id), original['exhibit'])
     origin = original['origin_desk']
-    loads = count_open_questions(questions, shift_id, candidates, read_receipts)
+    loads = count_open_questions(questions, shift_id, candidates, read_receipts, finished)
     if loads:
         winner = min(loads, key=lambda load: (load.open_questions, load.desk_id)).desk_id
         reason = 'lowest_open_load'

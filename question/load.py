@@ -10,7 +10,7 @@ class DeskLoad:
     open_questions: int
 
 
-def count_open_questions(store, shift_id, desks, read_receipts):
+def count_open_questions(store, shift_id, desks, read_receipts, finished=()):
     accepted = {}
     for desk_id in desks:
         document = read_receipts(shift_id, desk_id)
@@ -24,5 +24,5 @@ def count_open_questions(store, shift_id, desks, read_receipts):
         if any(row.shift_id != shift_id or row.desk_id != desk_id for row in receipts):
             raise Problem('unavailable', 'desk receipt view has a different identity')
         accepted[desk_id] = {row.question_id for row in receipts}
-    answered = store.list_answered(shift_id)
+    answered = store.list_answered(shift_id) | set(finished)
     return tuple(DeskLoad(desk_id, len(accepted[desk_id] - answered)) for desk_id in desks)

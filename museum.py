@@ -26,6 +26,16 @@ class Problem(Exception):
         self.detail = detail
 
 
+class Waiting(Exception):
+    """Accepted but not yet complete; the same request may be retried."""
+
+    status = HTTPStatus.ACCEPTED
+
+    def __init__(self, payload):
+        super().__init__('waiting')
+        self.payload = payload
+
+
 def text(value, field):
     if not isinstance(value, str) or not value.strip():
         raise Problem('invalid', f'{field} must be a nonempty string')
@@ -96,6 +106,8 @@ def serve_json(routes, port):
                 result = action(**values)
             except Problem as error:
                 self.reply(ERROR_STATUS[error.code], {'error': error.code, 'detail': error.detail})
+            except Waiting as pending:
+                self.reply(HTTPStatus.ACCEPTED, pending.payload)
             else:
                 self.reply(HTTPStatus.OK, result)
 
@@ -118,6 +130,8 @@ class JsonClient:
             raise Problem('unavailable', f'no JSON result from local service for {path}') from error
         finally:
             connection.close()
+        if response.status == HTTPStatus.ACCEPTED:
+            raise Waiting(payload)
         if response.status != HTTPStatus.OK:
             if isinstance(payload, dict) and payload.get('error') in ERROR_STATUS:
                 raise Problem(payload['error'], payload.get('detail', 'request failed'))

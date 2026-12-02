@@ -5,6 +5,8 @@ from functools import wraps
 from desk.http import DeskHttpClient, serve_desk
 from desk.receipts import AcceptReceipt, match_accept_receipt
 from handoff.continuation import continue_transfer, get_continuation_receipt
+from handoff.discussion import (discussion_status, finish_discussion, open_discussion,
+                                prepare_discussion, register_followup)
 from handoff.publication import close_shift, lookup_close
 from handoff.store import HandoffStore
 from museum import Problem, connect, serve_json, text
@@ -20,6 +22,7 @@ from shift.opening import open_shift
 from shift.roster import require_member
 from shift.seed import initialize_shift_seeds
 from shift.store import ShiftStore
+from discussion.store import DiscussionStore
 
 
 class Operations:
@@ -28,11 +31,12 @@ class Operations:
         self.questions = QuestionStore(db)
         self.routing = RoutingStore(db)
         self.handoff = HandoffStore(db)
+        self.discussions = DiscussionStore(db)
         self.desk_client = desk_client
         self.checkpoint = checkpoint
 
     def initialize(self):
-        for store in (self.shifts, self.questions, self.routing, self.handoff):
+        for store in (self.shifts, self.questions, self.routing, self.handoff, self.discussions):
             store.initialize()
 
     def seed(self):
@@ -52,7 +56,9 @@ class Operations:
         return get_original_question(self.questions, shift_id, question_id)
 
     def recommend(self, shift_id, question_id):
-        return recommend(self.shifts, self.questions, self.routing, self.receipts, shift_id, question_id)
+        finished = self.discussions.finished_questions(text(shift_id, 'shift_id'))
+        return recommend(self.shifts, self.questions, self.routing, self.receipts, shift_id,
+                         question_id, finished)
 
     def transfer(self, shift_id, question_id, source_desk, destination_desk, transfer_id):
         return transfer_question(self.routing, self.shifts, self.questions, shift_id, question_id,
@@ -106,8 +112,27 @@ class Operations:
         return asdict(get_continuation_receipt(self.handoff, operation_id))
 
     def answer(self, shift_id, question_id, operation_id, summary, basis):
-        return answer_question(self.questions, self.verify_basis, shift_id, question_id,
-                               operation_id, summary, basis)
+        return answer_question(self.questions, self.discussions, self.verify_basis, shift_id,
+                               question_id, operation_id, summary, basis)
+
+    def discussion_open(self, shift_id, question_id, operation_id, desk_id, accept_id):
+        return open_discussion(self.discussions, self.questions, self.shifts, self.desk_client,
+                               shift_id, question_id, operation_id, desk_id, accept_id)
+
+    def discussion_prepare(self, shift_id, question_id, operation_id):
+        return prepare_discussion(self.discussions, self.desk_client, shift_id, question_id,
+                                  operation_id)
+
+    def discussion_followup(self, shift_id, question_id, operation_id, followup_id, followup_text):
+        return register_followup(self.discussions, self.desk_client, shift_id, question_id,
+                                 operation_id, followup_id, followup_text)
+
+    def discussion_finish(self, shift_id, question_id, operation_id):
+        return finish_discussion(self.discussions, self.desk_client, shift_id, question_id,
+                                 operation_id)
+
+    def discussion_status(self, shift_id, question_id):
+        return discussion_status(self.discussions, shift_id, question_id)
 
     def verify_basis(self, original, basis):
         shift_id, question_id = original['shift_id'], original['question_id']
@@ -145,6 +170,9 @@ OPERATIONS_ROUTES = {
     '/accept': 'accept', '/receipt': 'receipt', '/receipts': 'receipts', '/seal': 'seal',
     '/close': 'close', '/lookup': 'lookup', '/continue': 'continuation',
     '/continuation/receipt': 'continuation_receipt', '/answer': 'answer',
+    '/discussion/open': 'discussion_open', '/discussion/prepare': 'discussion_prepare',
+    '/discussion/followup': 'discussion_followup', '/discussion/finish': 'discussion_finish',
+    '/discussion/status': 'discussion_status',
 }
 
 

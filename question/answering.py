@@ -14,7 +14,8 @@ class AnswerReceipt:
     basis: dict
 
 
-def answer_question(store, verify_basis, shift_id, question_id, operation_id, summary, basis):
+def answer_question(store, discussions, verify_basis, shift_id, question_id, operation_id,
+                    summary, basis):
     original = get_original_question(store, shift_id, question_id)
     text(operation_id, 'operation_id')
     text(summary, 'summary')
@@ -33,6 +34,8 @@ def answer_question(store, verify_basis, shift_id, question_id, operation_id, su
         previous = store.replay_answer(operation_id, request)
         if previous is not None:
             return previous
+        if discussions is not None and discussions.exists(shift_id, question_id):
+            raise Problem('conflict', 'the original question is handled by its discussion')
         if local:
             work_shift = verify_basis(original, basis)
         receipt = AnswerReceipt(operation_id, shift_id, question_id, work_shift, summary, basis)
